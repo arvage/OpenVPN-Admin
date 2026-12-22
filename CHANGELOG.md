@@ -1,5 +1,21 @@
 # OpenVPN-Admin Version History
 
+## 1.2.0
+
+### New Features
+- **Directory sign-in for VPN users**: each user signs in with a local password, Active Directory or Entra ID (Azure AD). Set it up under Settings → Directory sign-in; see "Directory sign-in" in the README. Web admins keep local passwords.
+  - Active Directory: LDAPS only, limited to members of one security group (nested groups count)
+  - Entra ID: the VPN client opens Microsoft's sign-in page in the browser, so MFA and Conditional Access apply. Access is limited by assignment to the Azure application
+  - Users are created at their first successful sign-in and tied to their permanent directory ID
+- **Live traffic on the dashboard**: chart of total download and upload speed (updated every 2 seconds) and current speed per connected user (every 10 seconds)
+
+### Changes
+- Usernames can be up to 64 characters (database columns widened, schema-14)
+- `login.sh` now calls `include/vpn-auth.php`. Directory checks run in the background so they cannot hold up other users' traffic
+- `update.sh` restarts itself after pulling, so new update steps apply on the first run
+
+---
+
 ## 1.1.3
 
 ### Fixes

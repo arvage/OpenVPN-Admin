@@ -144,6 +144,28 @@ Two independent groups of notification toggles:
 
 ---
 
+## Directory sign-in
+
+VPN users can sign in with Active Directory or Entra ID (Azure AD). Requires OpenVPN 2.6 on the server.
+
+1. Update the web app, then run `sudo installation/enable-directory-auth.sh`. It installs `php-ldap`, adds `auth-gen-token 43200 external-auth` to `server.conf` and offers to restart OpenVPN, which disconnects connected users.
+2. Fill in **Settings → Directory sign-in**.
+
+**Active Directory**
+- The VPN server must reach a domain controller on TCP 636.
+- If the controllers use an internal certificate authority, copy its root certificate (PEM, `.crt`) to `/usr/local/share/ca-certificates/`, run `sudo update-ca-certificates` and restart Apache.
+- Users type their short logon name (`jdoe`) and Windows password.
+
+**Entra ID**
+1. Register an application (single tenant). Add a **Web** redirect URI: `https://<your VPN site>/sso.php`.
+2. Create a client secret and note when it expires. Sign-ins stop working when it does.
+3. In **Enterprise applications → your app → Properties**, set **Assignment required** to **Yes**, then assign users or groups. If it is No, everyone in the tenant can connect.
+4. Users type their Microsoft sign-in name and any text as password, then finish in the browser. The browser and VPN client must use the same public IP address. The VPN client must support web authentication.
+
+**Good to know**
+- A sign-in lasts up to 12 hours. Removing someone from the AD group or the Azure app blocks their next sign-in, not the current session. Disabling the user in OpenVPN Admin also blocks reconnecting, and ends a running session at its next key renegotiation (`reneg-sec`).
+- Directory users cannot download their profile from the public page. Send them the shared config.
+
 ## Update
 
 ```bash

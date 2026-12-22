@@ -1,7 +1,7 @@
 <?php
 
   function getMigrationSchemas() {
-    return [ 0, 5, 10, 11, 12, 13 ];
+    return [ 0, 5, 10, 11, 12, 13, 14 ];
   }
 
   function updateSchema($bdd, $newKey) {
@@ -83,7 +83,20 @@
     return $bytes . ' B';
   }
 
-  function parseOpenVPNStatus(): array {
+  // Byte counters of the VPN tunnel interface. "in" is what users upload,
+  // "out" is what they download.
+  function getTunnelCounters(): ?array {
+    foreach (glob('/sys/class/net/tun*') ?: [] as $dir) {
+      $in  = @file_get_contents("$dir/statistics/rx_bytes");
+      $out = @file_get_contents("$dir/statistics/tx_bytes");
+      if ($in !== false && $out !== false) {
+        return ['time' => microtime(true), 'in' => (int)$in, 'out' => (int)$out];
+      }
+    }
+    return null;
+  }
+
+  function parseOpenVPNStatus(?int &$updated = null): array {
     $paths = [
       '/etc/openvpn/server/openvpn-status.log',
       '/etc/openvpn/openvpn-status.log',
@@ -95,6 +108,7 @@
       if (file_exists($p) && is_readable($p)) { $status_file = $p; break; }
     }
     if (!$status_file) return [];
+    $updated = filemtime($status_file);
 
     $lines = file($status_file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
     $clients = [];
@@ -219,6 +233,14 @@
     }
 
     return ['jails' => $jails, 'total_banned' => $total_banned];
+  }
+
+  function getAuthSettings($bdd): array {
+    try {
+      return $bdd->query('SELECT * FROM auth_settings WHERE id = 1')->fetch(PDO::FETCH_ASSOC) ?: [];
+    } catch (Exception $e) {
+      return []; // migration 14 has not run yet
+    }
   }
 
   function getSmtpSettings($bdd): array {

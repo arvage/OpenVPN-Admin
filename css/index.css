@@ -387,3 +387,43 @@ tr.user-expired td:first-child {
 .notif-unread .small {
   font-weight: 600;
 }
+
+/* ===== LIVE TRAFFIC ===== */
+.traffic-card {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.07);
+  padding: 14px 16px;
+}
+.traffic-legend { display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 0.875em; color: #666; }
+.traffic-legend strong { color: #191919; font-variant-numeric: tabular-nums; }
+.traffic-key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.traffic-key.series-1 { background: #257de0; }
+.traffic-key.series-2 { background: #f47230; }
+.traffic-plot { position: relative; min-height: 220px; }
+#traffic-chart { height: 220px; touch-action: pan-y; }
+#traffic-chart:focus-visible { outline: 2px solid #257de0; outline-offset: 2px; }
+#traffic-message { position: absolute; top: 90px; left: 0; right: 0; text-align: center; color: #666; font-size: 0.875em; }
+.traffic-grid { stroke: #e6e6ec; stroke-width: 1; }
+.traffic-axis { fill: #666; font-size: 11px; }
+.traffic-crosshair { stroke: #999; stroke-width: 1; }
+.traffic-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.traffic-line.series-1 { stroke: #257de0; }
+.traffic-line.series-2 { stroke: #f47230; }
+.traffic-area { opacity: 0.1; }
+.traffic-area.series-1, .traffic-dot.series-1 { fill: #257de0; }
+.traffic-area.series-2, .traffic-dot.series-2 { fill: #f47230; }
+.traffic-dot { stroke: #fff; stroke-width: 2; }
+#traffic-tooltip {
+  position: absolute; pointer-events: none; white-space: nowrap; background: #fff; color: #666;
+  border: 1px solid #d8d8e8; border-radius: 6px; padding: 6px 10px; font-size: 0.8em;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+}
+#traffic-tooltip strong { color: #191919; }
+.traffic-spark .traffic-line { stroke-width: 1.5; }
+
+/* ===== DIRECTORY SIGN-IN ===== */
+.directory-form { max-width: 720px; }
+.sso-page { max-width: 520px; }

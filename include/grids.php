@@ -68,6 +68,7 @@
           'user_enable'     => $data['user_enable'],
           'user_start_date' => $data['user_start_date'],
           'user_end_date'   => $data['user_end_date'],
+          'user_auth_source'=> $data['user_auth_source'] ?? 'local',
         ];
       }
       echo json_encode($list);
@@ -135,8 +136,23 @@
     }
 
     else if ($sel === 'dashboard') {
-      $clients = parseOpenVPNStatus();
-      echo json_encode(['clients' => $clients, 'count' => count($clients)]);
+      $updated = null;
+      $clients = parseOpenVPNStatus($updated);
+      echo json_encode(['clients' => $clients, 'count' => count($clients), 'updated' => $updated]);
+    }
+
+    else if ($sel === 'traffic') {
+      echo json_encode(getTunnelCounters() ?? ['error' => 'No VPN tunnel interface found. Is OpenVPN running?']);
+    }
+
+    else if ($sel === 'auth') {
+      requireSuperAdmin($bdd);
+      $s = getAuthSettings($bdd);
+      // Never send the secret back to the client
+      $s['entra_client_secret_set'] = !empty($s['entra_client_secret']);
+      unset($s['entra_client_secret']);
+      $s['ldap_available'] = function_exists('ldap_connect');
+      echo json_encode($s);
     }
 
     else if ($sel === 'certificates') {
@@ -195,21 +211,39 @@
 
   // ──────────────────── WRITE OPERATIONS (super-admin only) ────────────────────
 
+  function badRequest($msg) {
+    http_response_code(400);
+    echo json_encode(['error' => $msg]);
+    exit;
+  }
+
+  function checkAuthSource($source, $user_id) {
+    if (!in_array($source, ['local', 'ad', 'entra'], true)) badRequest('Unknown sign-in method.');
+    if ($source === 'entra' && strpos($user_id, '@') === false)
+      badRequest('Entra ID users need their Microsoft sign-in name as username, for example jane@example.com.');
+    if ($source === 'ad' && strpos($user_id, '@') !== false)
+      badRequest('Active Directory users need their short logon name as username, without @domain.');
+  }
+
   // ---- ADD USER ----
-  if (isset($_POST['add_user'], $_POST['user_id'], $_POST['user_pass'])) {
+  if (isset($_POST['add_user'], $_POST['user_id'])) {
     requireSuperAdmin($bdd);
-    $id    = trim($_POST['user_id']);
-    $pass  = hashPass($_POST['user_pass']);
+    $id     = trim($_POST['user_id']);
+    $source = $_POST['user_auth_source'] ?? 'local';
+    checkAuthSource($source, $id);
+    if ($id === '') badRequest('Username required.');
+    if ($source === 'local' && empty($_POST['user_pass'])) badRequest('Password required.');
+    $pass  = $source === 'local' ? hashPass($_POST['user_pass']) : '';
     $mail  = trim($_POST['user_mail'] ?? '');
     $phone = trim($_POST['user_phone'] ?? '');
     $start = date('Y-m-d');
     $end   = null;
 
     $req = $bdd->prepare(
-      'INSERT INTO user (user_id, user_pass, user_mail, user_phone, user_online, user_enable, user_start_date, user_end_date)
-       VALUES (?, ?, ?, ?, 0, 1, ?, ?)'
+      'INSERT INTO user (user_id, user_pass, user_mail, user_phone, user_online, user_enable, user_start_date, user_end_date, user_auth_source)
+       VALUES (?, ?, ?, ?, 0, 1, ?, ?, ?)'
     );
-    $req->execute([$id, $pass, $mail, $phone, $start, $end]);
+    $req->execute([$id, $pass, $mail, $phone, $start, $end, $source]);
     createNotification($bdd, 'add_user', $id, 'User "' . $id . '" added by ' . $_SESSION['admin_id']);
     echo json_encode(['user_id' => $id, 'user_mail' => $mail, 'user_phone' => $phone,
                       'user_online' => 0, 'user_enable' => 1, 'user_start_date' => $start, 'user_end_date' => $end]);
@@ -218,7 +252,7 @@
   // ---- UPDATE USER ----
   else if (isset($_POST['set_user'])) {
     requireSuperAdmin($bdd);
-    $valid = ['user_id', 'user_pass', 'user_mail', 'user_phone', 'user_enable', 'user_start_date', 'user_end_date'];
+    $valid = ['user_id', 'user_pass', 'user_mail', 'user_phone', 'user_enable', 'user_start_date', 'user_end_date', 'user_auth_source'];
     $field = $_POST['name'] ?? '';
     $value = $_POST['value'] ?? '';
     $pk    = $_POST['pk'] ?? '';
@@ -229,6 +263,13 @@
       $value = hashPass($value);
     } else if (in_array($field, ['user_start_date', 'user_end_date']) && $value === '') {
       $value = null;
+    }
+
+    if ($field === 'user_auth_source') {
+      checkAuthSource($value, $pk);
+      // A new sign-in method starts clean: no old password, no old directory link
+      $bdd->prepare("UPDATE user SET user_pass = '', user_directory_id = NULL WHERE user_id = ? AND user_auth_source <> ?")
+          ->execute([$pk, $value]);
     }
 
     $req = $bdd->prepare("UPDATE user SET $field = ? WHERE user_id = ?");
@@ -417,6 +458,48 @@
     $req = $bdd->prepare("UPDATE smtp_settings SET $fields WHERE id=?");
     $req->execute($vals);
     echo json_encode(['ok' => true]);
+  }
+
+  // ---- SAVE DIRECTORY SETTINGS ----
+  else if (isset($_POST['save_auth'])) {
+    requireSuperAdmin($bdd);
+    $v = [];
+    foreach (['ad_hosts', 'ad_domain', 'ad_base_dn', 'ad_group_dn', 'entra_tenant_id', 'entra_client_id', 'public_url'] as $f)
+      $v[$f] = trim($_POST[$f] ?? '');
+    $v['ad_enabled']      = empty($_POST['ad_enabled']) ? 0 : 1;
+    $v['entra_enabled']   = empty($_POST['entra_enabled']) ? 0 : 1;
+    $v['public_url']      = rtrim($v['public_url'], '/');
+    $v['entra_tenant_id'] = strtolower($v['entra_tenant_id']);
+    $v['entra_client_id'] = strtolower($v['entra_client_id']);
+    $secret = trim($_POST['entra_client_secret'] ?? '');
+    if ($secret !== '') $v['entra_client_secret'] = $secret;
+
+    if ($v['ad_enabled']) {
+      if (!function_exists('ldap_connect')) badRequest('The PHP LDAP extension is not installed. Run installation/enable-directory-auth.sh on the server.');
+      foreach (preg_split('/[\s,]+/', $v['ad_hosts'], -1, PREG_SPLIT_NO_EMPTY) ?: [''] as $h)
+        if (!preg_match('/^[A-Za-z0-9.-]+(:\d{1,5})?$/', $h)) badRequest('Enter domain controllers as host names, without ldap:// or ldaps://.');
+      if (!preg_match('/^[A-Za-z0-9._-]+$/', $v['ad_domain'])) badRequest('Enter the short (NetBIOS) domain name, for example CONTOSO.');
+      if ($v['ad_base_dn'] === '' || $v['ad_group_dn'] === '') badRequest('The base DN and the access group DN are both required.');
+    }
+    if ($v['entra_enabled']) {
+      $guid = '/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/';
+      if (!preg_match($guid, $v['entra_tenant_id']) || !preg_match($guid, $v['entra_client_id']))
+        badRequest('The tenant ID and client ID must be the GUIDs shown on the app registration.');
+      if (!preg_match('#^https://[A-Za-z0-9.-]+(:\d+)?$#', $v['public_url'])) badRequest('The public address must look like https://vpn.example.com.');
+      if ($secret === '' && empty(getAuthSettings($bdd)['entra_client_secret'])) badRequest('Enter the client secret.');
+    }
+
+    $set = implode(', ', array_map(function($f) { return "$f = ?"; }, array_keys($v)));
+    $bdd->prepare("UPDATE auth_settings SET $set WHERE id = 1")->execute(array_values($v));
+    echo json_encode(['ok' => true]);
+  }
+
+  // ---- TEST ACTIVE DIRECTORY SIGN-IN ----
+  else if (isset($_POST['test_ad'], $_POST['username'], $_POST['password'])) {
+    requireSuperAdmin($bdd);
+    require_once(dirname(__FILE__) . '/directory.php');
+    $r = adAuthenticate(getAuthSettings($bdd), trim($_POST['username']), $_POST['password']);
+    echo json_encode(['ok' => $r['ok'], 'error' => $r['error'] ?? null]);
   }
 
   // ---- TEST SMTP ----

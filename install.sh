@@ -352,7 +352,7 @@ sed -i "s/PASS=''/PASS='$mysql_pass'/" /etc/openvpn/scripts/config.sh
 echo -e "${Green}Installing Web Application...${NC}"
 
 mkdir -p "$openvpn_admin"
-cp -r "$base_path/"{index.php,sql,js,include,css,installation/client-conf} "$openvpn_admin"
+cp -r "$base_path/"{index.php,sso.php,sql,js,include,css,installation/client-conf} "$openvpn_admin"
 
 cd "$openvpn_admin" || exit 1
 

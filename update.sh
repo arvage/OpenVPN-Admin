@@ -44,7 +44,9 @@ fi
 base_path=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 # --- Git pull -----------------------------------------------------------------
-if git -C "$base_path" rev-parse --is-inside-work-tree &>/dev/null; then
+if [ -n "$OPENVPN_ADMIN_PULLED" ]; then
+  : # already pulled, this is the re-executed new version
+elif git -C "$base_path" rev-parse --is-inside-work-tree &>/dev/null; then
   echo -e "${Green}Pulling latest code from git...${NC}"
   # Run git pull as the repo owner, not root, to avoid permission issues
   repo_owner=$(stat -c '%U' "$base_path/.git" 2>/dev/null || echo "")
@@ -59,6 +61,12 @@ if git -C "$base_path" rev-parse --is-inside-work-tree &>/dev/null; then
   fi
 else
   echo -e "${Yellow}Not a git repository — skipping git pull.${NC}"
+fi
+
+# Continue with the version just pulled, not the one already loaded in memory
+if [ -z "$OPENVPN_ADMIN_PULLED" ]; then
+  export OPENVPN_ADMIN_PULLED=1
+  exec bash "$base_path/update.sh" "$@"
 fi
 
 # Use stat instead of ls -l for reliable user/group detection
@@ -79,10 +87,10 @@ chmod 600 "$BACKUP"
 # --- Update web application files ---------------------------------------------
 echo -e "${Green}Updating web application files...${NC}"
 
-rm -rf "${www:?}/"{index.php,js,css,include/html,include/connect.php,include/functions.php,include/grids.php,include/mailer.php,include/notify.php}
+rm -rf "${www:?}/"{index.php,sso.php,js,css,include/html,include/connect.php,include/functions.php,include/grids.php,include/mailer.php,include/notify.php,include/directory.php,include/vpn-auth.php}
 
-cp -r "$base_path/"{index.php,js,css} "$www/"
-cp -r "$base_path/include/"{html,connect.php,functions.php,grids.php,mailer.php,notify.php} "$www/include/"
+cp -r "$base_path/"{index.php,sso.php,js,css} "$www/"
+cp -r "$base_path/include/"{html,connect.php,functions.php,grids.php,mailer.php,notify.php,directory.php,vpn-auth.php} "$www/include/"
 
 # Copy SQL migration files (used by migration.php and first-time web installer)
 if [ -d "$base_path/sql" ]; then

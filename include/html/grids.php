@@ -52,6 +52,32 @@ function getHistory($cfg_file, $accordion_id, $open_first = false) {
 
   <!-- ═══════════════ DASHBOARD ═══════════════ -->
   <div id="page-dashboard" class="tab-pane-page <?= $page==='dashboard'?'active':'' ?>">
+    <div class="traffic-card mb-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h6 class="mb-0 fw-semibold">Live VPN traffic, all users</h6>
+        <div class="traffic-legend">
+          <span><span class="traffic-key series-1"></span>Download <strong id="traffic-now-down">–</strong></span>
+          <span><span class="traffic-key series-2"></span>Upload <strong id="traffic-now-up">–</strong></span>
+        </div>
+      </div>
+      <div class="traffic-plot">
+        <div id="traffic-chart" tabindex="0" role="img" aria-label="Download and upload speed over the last five minutes. Use the arrow keys to read values."></div>
+        <div id="traffic-message"></div>
+        <div id="traffic-tooltip" class="d-none">
+          <div id="traffic-tip-time"></div>
+          <div><span class="traffic-key series-1"></span><strong id="traffic-tip-down"></strong> Download</div>
+          <div><span class="traffic-key series-2"></span><strong id="traffic-tip-up"></strong> Upload</div>
+        </div>
+      </div>
+      <details class="small mt-2">
+        <summary class="text-muted">Show as table</summary>
+        <table class="table table-sm mt-2 mb-0">
+          <thead><tr><th>Time</th><th>Download</th><th>Upload</th></tr></thead>
+          <tbody id="traffic-table-body"></tbody>
+        </table>
+      </details>
+    </div>
+
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h6 class="mb-0 fw-semibold"><i class="bi bi-activity me-2 text-success"></i>Live Connections</h6>
       <button id="btn-refresh-dashboard" class="btn btn-sm btn-outline-secondary">
@@ -67,13 +93,16 @@ function getHistory($cfg_file, $accordion_id, $open_first = false) {
         <tr>
           <th>User</th>
           <th>Real Address</th>
-          <th>Received</th>
-          <th>Sent</th>
+          <th>Download</th>
+          <th>Upload</th>
+          <th>Last 5 min</th>
+          <th>Total down</th>
+          <th>Total up</th>
           <th>Connected Since</th>
         </tr>
       </thead>
       <tbody id="dashboard-tbody">
-        <tr><td colspan="5" class="text-center text-muted py-4">Loading…</td></tr>
+        <tr><td colspan="8" class="text-center text-muted py-4">Loading…</td></tr>
       </tbody>
     </table>
   </div>
@@ -222,8 +251,92 @@ function getHistory($cfg_file, $accordion_id, $open_first = false) {
     <ul class="nav nav-tabs mb-3" id="settings-tabs">
       <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#tab-smtp"><i class="bi bi-envelope me-1"></i>SMTP</a></li>
       <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-notifications"><i class="bi bi-bell me-1"></i>Notifications</a></li>
+      <?php if($adminRole === 'super-admin'): ?>
+      <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-directory"><i class="bi bi-building-lock me-1"></i>Directory sign-in</a></li>
+      <?php endif; ?>
     </ul>
     <div class="tab-content" id="settings-tab-content">
+
+      <?php if($adminRole === 'super-admin'): ?>
+      <!-- Directory Tab -->
+      <div class="tab-pane fade" id="tab-directory">
+        <form id="auth-form" class="directory-form">
+          <p class="text-muted small">
+            VPN users can sign in with a directory account. Users who are not listed yet are added at their first successful sign-in:
+            short names such as <code>jdoe</code> use Active Directory, and email-style names use Entra ID.
+            To block one person here, disable the user. A deleted user is added again at the next sign-in.
+          </p>
+
+          <div class="form-check form-switch mt-4 mb-2">
+            <input class="form-check-input" type="checkbox" id="ad_enabled"/>
+            <label class="form-check-label fw-semibold" for="ad_enabled">Active Directory</label>
+          </div>
+          <div id="ad-no-ldap" class="alert alert-warning small d-none">
+            The PHP LDAP extension is missing. Run <code>sudo installation/enable-directory-auth.sh</code> on the server first.
+          </div>
+          <div class="row g-3">
+            <div class="col-md-8">
+              <label class="form-label" for="ad_hosts">Domain controllers</label>
+              <input type="text" class="form-control" id="ad_hosts" placeholder="dc1.corp.example.com dc2.corp.example.com"/>
+              <div class="form-text">Always LDAPS, port 636. This server must trust the controllers' certificate authority.</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="ad_domain">Short domain name</label>
+              <input type="text" class="form-control" id="ad_domain" placeholder="CORP"/>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="ad_base_dn">Base DN</label>
+              <input type="text" class="form-control" id="ad_base_dn" placeholder="DC=corp,DC=example,DC=com"/>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="ad_group_dn">VPN access group DN</label>
+              <input type="text" class="form-control" id="ad_group_dn" placeholder="CN=VPN Users,OU=Groups,DC=corp,DC=example,DC=com"/>
+              <div class="form-text">Only members can connect. Nested groups count. A user's primary group does not.</div>
+            </div>
+          </div>
+
+          <div class="form-check form-switch mt-5 mb-2">
+            <input class="form-check-input" type="checkbox" id="entra_enabled"/>
+            <label class="form-check-label fw-semibold" for="entra_enabled">Entra ID (Azure AD)</label>
+          </div>
+          <div class="alert alert-warning small">
+            In the Azure enterprise application, set <strong>Assignment required</strong> to <strong>Yes</strong> and assign your VPN users.
+            If it is No, everyone in your tenant can connect.
+          </div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="entra_tenant_id">Directory (tenant) ID</label>
+              <input type="text" class="form-control font-monospace" id="entra_tenant_id"/>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="entra_client_id">Application (client) ID</label>
+              <input type="text" class="form-control font-monospace" id="entra_client_id"/>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="entra_client_secret">Client secret <span class="text-muted small" id="entra-secret-note"></span></label>
+              <input type="password" class="form-control" id="entra_client_secret" autocomplete="new-password"/>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="public_url">Public address of this site</label>
+              <input type="url" class="form-control" id="public_url" placeholder="https://vpn.example.com"/>
+            </div>
+            <div class="col-12 small">Redirect URI to register in Azure (platform: Web): <code id="entra-redirect"></code></div>
+          </div>
+
+          <button type="submit" class="btn btn-primary mt-4" id="auth-save-btn"><i class="bi bi-floppy me-1"></i>Save directory settings</button>
+        </form>
+
+        <form id="ad-test-form" class="directory-form mt-4 pt-3 border-top">
+          <p class="small fw-semibold mb-2">Test an Active Directory sign-in with the saved settings</p>
+          <div class="row g-2">
+            <div class="col-md-4"><input type="text" class="form-control form-control-sm" id="ad-test-user" placeholder="Username" aria-label="Username" autocomplete="off"/></div>
+            <div class="col-md-4"><input type="password" class="form-control form-control-sm" id="ad-test-pass" placeholder="Password" aria-label="Password" autocomplete="new-password"/></div>
+            <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-secondary" id="ad-test-btn">Test sign-in</button></div>
+          </div>
+          <div class="small mt-2" id="ad-test-result" role="status"></div>
+        </form>
+      </div>
+      <?php endif; ?>
 
       <!-- SMTP Tab -->
       <div class="tab-pane fade show active" id="tab-smtp">
@@ -427,6 +540,15 @@ sudo chmod 440 /etc/sudoers.d/openvpn-admin-fail2ban</pre>
           <input type="text" name="username" id="modal-user-add-username" class="form-control" autofocus/>
         </div>
         <div class="mb-3">
+          <label class="form-label" for="modal-user-add-source">Sign-in method</label>
+          <select id="modal-user-add-source" class="form-select">
+            <option value="local">Local password</option>
+            <option value="ad">Active Directory</option>
+            <option value="entra">Entra ID (Microsoft)</option>
+          </select>
+          <div class="form-text d-none" id="modal-user-add-source-note"></div>
+        </div>
+        <div class="mb-3" id="modal-user-add-password-row">
           <label class="form-label">Password</label>
           <input type="password" name="password" id="modal-user-add-password" class="form-control"/>
         </div>
@@ -455,6 +577,15 @@ sudo chmod 440 /etc/sudoers.d/openvpn-admin-fail2ban</pre>
       </div>
       <div class="modal-body">
         <input type="hidden" id="edit-user-pk"/>
+        <div class="mb-3">
+          <label class="form-label" for="edit-user-source">Sign-in method</label>
+          <select id="edit-user-source" class="form-select">
+            <option value="local">Local password</option>
+            <option value="ad">Active Directory</option>
+            <option value="entra">Entra ID (Microsoft)</option>
+          </select>
+          <div class="form-text">Changing this removes the old password or directory link. After switching to a local password, use Reset to set one.</div>
+        </div>
         <div class="mb-3">
           <label class="form-label">Email</label>
           <input type="email" id="edit-user-mail" class="form-control"/>

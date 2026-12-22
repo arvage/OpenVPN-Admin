@@ -324,6 +324,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap-table@1.22.4/dist/bootstrap-table.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap-table@1.22.4/dist/extensions/filter-control/bootstrap-table-filter-control.min.js"></script>
 <script src="js/config.php?page=<?= urlencode($page) ?>"></script>
+<script src="js/traffic.js?v=<?= filemtime(__DIR__.'/js/traffic.js') ?>"></script>
 <script src="js/grids.js?v=<?= filemtime(__DIR__.'/js/grids.js') ?>"></script>
 
 </body>

@@ -81,24 +81,30 @@ $(function () {
       $tbody.empty();
       if (data.error) {
         $('#dashboard-no-status').removeClass('d-none').text(data.error || 'Status file not found.');
-        $tbody.html('<tr><td colspan="5" class="text-center text-muted py-4">No data available.</td></tr>');
+        $tbody.html('<tr><td colspan="8" class="text-center text-muted py-4">No data available.</td></tr>');
         return;
       }
       $('#dashboard-no-status').addClass('d-none');
       if (!data.clients || data.clients.length === 0) {
-        $tbody.html('<tr><td colspan="5" class="text-center text-muted py-4"><i class="bi bi-wifi-off me-2"></i>No active connections.</td></tr>');
+        $tbody.html('<tr><td colspan="8" class="text-center text-muted py-4"><i class="bi bi-wifi-off me-2"></i>No active connections.</td></tr>');
         return;
       }
+      window.trackUserTraffic(data.clients, data.updated);
       data.clients.forEach(function(c) {
-        $tbody.append(
+        var $row = $(
           '<tr>' +
           '<td><i class="bi bi-person-circle me-1 text-success"></i>' + c.common_name + '</td>' +
           '<td><code>' + c.real_address + '</code></td>' +
-          '<td>' + c.rx_human + '</td>' +
+          '<td>' + c.down_rate + '</td>' +
+          '<td>' + c.up_rate + '</td>' +
+          '<td class="spark-cell"></td>' +
           '<td>' + c.tx_human + '</td>' +
+          '<td>' + c.rx_human + '</td>' +
           '<td><small>' + c.connected_since + '</small></td>' +
           '</tr>'
         );
+        $row.find('.spark-cell').append(window.trafficSparkline(c.history));
+        $tbody.append($row);
       });
     }).fail(function() {
       $('#dashboard-no-status').removeClass('d-none');
@@ -108,7 +114,7 @@ $(function () {
   if (currentPage === 'dashboard') loadDashboard();
 
   $('#btn-refresh-dashboard').on('click', function() {
-    $('#dashboard-tbody').html('<tr><td colspan="5" class="text-center text-muted py-4">Loading…</td></tr>');
+    $('#dashboard-tbody').html('<tr><td colspan="8" class="text-center text-muted py-4">Loading…</td></tr>');
     loadDashboard();
     loadStats();
     toast('Refreshed', 'secondary');
@@ -134,7 +140,12 @@ $(function () {
       '<span class="toggle-slider"></span></label>';
   }
 
+  var sourceNames = { local: 'Local', ad: 'Active Directory', entra: 'Entra ID' };
+
+  function sourceFormatter(val) { return sourceNames[val] || 'Local'; }
+
   function passFormatter(val, row) {
+    if (row.user_auth_source && row.user_auth_source !== 'local') return '<span class="text-muted small">In directory</span>';
     if (!isSuperAdmin) return '<span class="pass-mask">••••••</span>';
     return $('<span>')
       .append('<span class="pass-mask">••••••</span>')
@@ -149,7 +160,8 @@ $(function () {
     var $wrap = $('<span>');
     $('<button class="btn btn-xs btn-sm btn-outline-primary me-1 user-edit-btn" style="padding:1px 6px;font-size:0.75em" title="Edit"><i class="bi bi-pencil"></i></button>')
       .attr({ 'data-id': row.user_id, 'data-mail': row.user_mail || '', 'data-phone': row.user_phone || '',
-              'data-start': row.user_start_date || '', 'data-end': row.user_end_date || '' })
+              'data-start': row.user_start_date || '', 'data-end': row.user_end_date || '',
+              'data-source': row.user_auth_source || 'local' })
       .appendTo($wrap);
     $('<button class="btn btn-xs btn-sm btn-outline-danger user-del-btn" style="padding:1px 6px;font-size:0.75em" title="Delete"><i class="bi bi-trash"></i></button>')
       .attr('data-id', row.user_id)
@@ -172,6 +184,7 @@ $(function () {
     queryParams: function(p) { p.select = 'user'; return p; },
     columns: [
       { title: 'Username',   field: 'user_id' },
+      { title: 'Sign-in',    field: 'user_auth_source', formatter: sourceFormatter },
       { title: 'Password',   field: 'user_id',          formatter: passFormatter },
       { title: 'Email',      field: 'user_mail' },
       { title: 'Phone',      field: 'user_phone' },
@@ -194,12 +207,22 @@ $(function () {
   });
 
   // Add user
+  $('#modal-user-add-source').on('change', function() {
+    var notes = {
+      ad:    'Use the short Windows logon name, for example jdoe.',
+      entra: 'Use the full Microsoft sign-in name, for example jane@example.com.'
+    };
+    $('#modal-user-add-password-row').toggleClass('d-none', this.value !== 'local');
+    $('#modal-user-add-source-note').toggleClass('d-none', !notes[this.value]).text(notes[this.value] || '');
+  });
+
   $('#modal-user-add-save').on('click', function() {
     var id   = $('#modal-user-add-username').val().trim();
     var pass = $('#modal-user-add-password').val();
     var mail = $('#modal-user-add-mail').val().trim();
-    if (!id || !pass) { toast('Username and password required.', 'warning'); return; }
-    $.post(gridsUrl, { add_user: 1, user_id: id, user_pass: pass, user_mail: mail }, function() {
+    var source = $('#modal-user-add-source').val();
+    if (!id || (source === 'local' && !pass)) { toast('Username and password required.', 'warning'); return; }
+    $.post(gridsUrl, { add_user: 1, user_id: id, user_pass: source === 'local' ? pass : '', user_mail: mail, user_auth_source: source }, function() {
       $modalUserAdd.hide();
       $userTable.bootstrapTable('refresh');
       loadStats();
@@ -216,6 +239,7 @@ $(function () {
     $('#edit-user-phone').val($btn.data('phone'));
     $('#edit-user-start').val($btn.data('start'));
     $('#edit-user-end').val($btn.data('end'));
+    $('#edit-user-source').val($btn.data('source')).data('original', $btn.data('source'));
     $modalUserEdit.show();
   });
 
@@ -231,6 +255,10 @@ $(function () {
       $.post(gridsUrl, { set_user: 1, name: 'user_start_date', value: start, pk: pk }),
       $.post(gridsUrl, { set_user: 1, name: 'user_end_date',   value: end,   pk: pk }),
     ];
+    var source = $('#edit-user-source').val();
+    if (source !== $('#edit-user-source').data('original')) {
+      reqs.push($.post(gridsUrl, { set_user: 1, name: 'user_auth_source', value: source, pk: pk }));
+    }
     $.when.apply($, reqs).done(function() {
       $modalUserEdit.hide();
       $userTable.bootstrapTable('refresh');
@@ -615,6 +643,57 @@ $(function () {
     }, 'json').fail(onError).always(function() {
       $btn.prop('disabled', false).html('<i class="bi bi-send me-1"></i>Send Test');
     });
+  });
+
+
+  // ════════════════════ DIRECTORY SIGN-IN ════════════════════
+
+  var authFields = ['ad_hosts', 'ad_domain', 'ad_base_dn', 'ad_group_dn', 'entra_tenant_id', 'entra_client_id', 'public_url'];
+
+  function showRedirectUri() {
+    $('#entra-redirect').text($('#public_url').val().trim().replace(/\/+$/, '') + '/sso.php');
+  }
+
+  function loadAuthSettings() {
+    $.getJSON(gridsUrl, { select: 'auth' }, function(d) {
+      authFields.forEach(function(f) { $('#' + f).val(d[f] || ''); });
+      if (!d.public_url) $('#public_url').val(window.location.origin);
+      $('#ad_enabled').prop('checked', !!parseInt(d.ad_enabled));
+      $('#entra_enabled').prop('checked', !!parseInt(d.entra_enabled));
+      $('#entra_client_secret').val('');
+      $('#entra-secret-note').text(d.entra_client_secret_set ? '(saved, leave blank to keep)' : '');
+      $('#ad-no-ldap').toggleClass('d-none', !!d.ldap_available);
+      showRedirectUri();
+    }).fail(onError);
+  }
+
+  if (currentPage === 'settings' && isSuperAdmin) loadAuthSettings();
+  $('#public_url').on('input', showRedirectUri);
+
+  $('#auth-form').on('submit', function(e) {
+    e.preventDefault();
+    var $btn = $('#auth-save-btn').prop('disabled', true);
+    var data = {
+      save_auth: 1,
+      ad_enabled: $('#ad_enabled').is(':checked') ? 1 : 0,
+      entra_enabled: $('#entra_enabled').is(':checked') ? 1 : 0,
+      entra_client_secret: $('#entra_client_secret').val()
+    };
+    authFields.forEach(function(f) { data[f] = $('#' + f).val(); });
+    $.post(gridsUrl, data, function() {
+      toast('Directory settings saved.', 'success');
+      loadAuthSettings();
+    }, 'json').fail(onError).always(function() { $btn.prop('disabled', false); });
+  });
+
+  $('#ad-test-form').on('submit', function(e) {
+    e.preventDefault();
+    var $btn = $('#ad-test-btn').prop('disabled', true);
+    var $out = $('#ad-test-result').text('Testing…');
+    $.post(gridsUrl, { test_ad: 1, username: $('#ad-test-user').val(), password: $('#ad-test-pass').val() }, function(r) {
+      $out.text(r.ok ? 'Success. This user can sign in to the VPN.' : 'Failed: ' + r.error);
+      $('#ad-test-pass').val('');
+    }, 'json').fail(function(xhr) { $out.text(''); onError(xhr); }).always(function() { $btn.prop('disabled', false); });
   });
 
 
