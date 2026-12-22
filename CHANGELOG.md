@@ -1,5 +1,11 @@
 # OpenVPN-Admin Version History
 
+## 1.2.1
+
+- **Smooth traffic chart**: the dashboard chart slides continuously, about 3 seconds behind real time, instead of jumping on every update
+
+---
+
 ## 1.2.0
 
 ### New Features
