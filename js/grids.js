@@ -50,6 +50,10 @@ $(function () {
     }
   });
 
+  // ─── TIMES IN THE ADMIN'S TIMEZONE ───
+  $('.tz-name').text(vpnTime.zone);
+  $('time[data-unix]').each(function() { $(this).text(vpnTime.dateTime($(this).data('unix'))); });
+
   // ─── SIDEBAR MOBILE TOGGLE ───
   $('#sidebar-toggle').on('click', function() {
     $('#sidebar').toggleClass('open');
@@ -100,7 +104,7 @@ $(function () {
           '<td class="spark-cell"></td>' +
           '<td>' + c.tx_human + '</td>' +
           '<td>' + c.rx_human + '</td>' +
-          '<td><small>' + c.connected_since + '</small></td>' +
+          '<td><small>' + vpnTime.dateTime(c.connected_since) + '</small></td>' +
           '</tr>'
         );
         $row.find('.spark-cell').append(window.trafficSparkline(c.history));
@@ -317,7 +321,7 @@ $(function () {
       { title: 'Sessions',       field: 'sessions',       align: 'center' },
       { title: 'Total Received', field: 'total_received', align: 'center' },
       { title: 'Total Sent',     field: 'total_sent',     align: 'center' },
-      { title: 'Last Connected', field: 'last_connected' },
+      { title: 'Last Connected', field: 'last_connected', formatter: function(v) { return vpnTime.dateTime(v); } },
     ]
   });
 
@@ -880,7 +884,7 @@ $(function () {
             '<div class="d-flex align-items-start gap-2">' +
             '<i class="bi bi-' + icon + ' ' + iconClass + ' mt-1 flex-shrink-0"></i>' +
             '<div><div class="small">' + $('<span>').text(n.notification_detail).html() + '</div>' +
-            '<div class="text-muted" style="font-size:0.75em">' + n.notification_created_at + '</div>' +
+            '<div class="text-muted" style="font-size:0.75em">' + vpnTime.dateTime(n.created_unix) + '</div>' +
             '</div></div></li>'
           );
         });
@@ -920,15 +924,19 @@ $(function () {
   $(document).on('show.bs.modal', '#modal-profile-edit', function() {
     $.getJSON(gridsUrl, { select: 'my_profile' }, function(d) {
       $('#profile-mail').val(d.admin_mail || '');
+      $('#profile-timezone').val(d.admin_timezone || '');
+      $('#profile-browser-zone').text(Intl.DateTimeFormat().resolvedOptions().timeZone);
     });
   });
 
   $('#profile-save').on('click', function() {
     var mail = $('#profile-mail').val().trim();
-    $.post(gridsUrl, { set_admin_profile: 1, admin_mail: mail }, function(r) {
+    $.post(gridsUrl, { set_admin_profile: 1, admin_mail: mail, admin_timezone: $('#profile-timezone').val() }, function(r) {
       if (r.ok) {
         bootstrap.Modal.getInstance('#modal-profile-edit').hide();
         toast('Profile updated.', 'success');
+        // Times all over the page depend on the timezone
+        if (($('#profile-timezone').val() || null) !== window.ADMIN_TIMEZONE) window.location.reload();
       } else {
         toast('Failed to update profile.', 'danger');
       }

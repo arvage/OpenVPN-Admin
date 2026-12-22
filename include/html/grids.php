@@ -10,7 +10,7 @@ function getHistory($cfg_file, $accordion_id, $open_first = false) {
                   data-bs-toggle="collapse" data-bs-target="#collapse<?= $accordion_id ?>-<?= $i ?>">
             <?php
               $chunks = explode('_', basename($file), 2);
-              printf('[%s] %s', date('Y-m-d H:i', intval($chunks[0])), $chunks[1] ?? '');
+              printf('<time class="me-2" data-unix="%d"></time> %s', intval($chunks[0]), htmlspecialchars($chunks[1] ?? ''));
             ?>
           </button>
         </h2>
@@ -105,6 +105,7 @@ function getHistory($cfg_file, $accordion_id, $open_first = false) {
         <tr><td colspan="8" class="text-center text-muted py-4">Loading…</td></tr>
       </tbody>
     </table>
+    <p class="text-muted small">Times are shown in <span class="tz-name"></span>. Change this under Profile.</p>
   </div>
 
   <!-- ═══════════════ USERS ═══════════════ -->
@@ -123,6 +124,7 @@ function getHistory($cfg_file, $accordion_id, $open_first = false) {
   <!-- ═══════════════ LOGS ═══════════════ -->
   <div id="page-logs" class="tab-pane-page <?= $page==='logs'?'active':'' ?>">
     <h6 class="mb-3 fw-semibold"><i class="bi bi-journal-text me-2"></i>OpenVPN Logs</h6>
+    <p class="text-muted small">Times are shown in <span class="tz-name"></span>. Change this under Profile.</p>
     <table id="table-logs" class="table table-sm table-hover" data-filter-control="true"></table>
   </div>
 
@@ -776,6 +778,22 @@ sudo chmod 440 /etc/sudoers.d/openvpn-admin-fail2ban</pre>
         <div class="mb-3">
           <label class="form-label">Email Address</label>
           <input type="email" id="profile-mail" class="form-control" placeholder="your@email.com"/>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="profile-timezone">Timezone</label>
+          <select id="profile-timezone" class="form-select">
+            <option value="">Automatic (from browser)</option>
+            <?php
+              $zones = [];
+              foreach (timezone_identifiers_list() as $z) $zones[strstr($z, '/', true) ?: 'Other'][] = $z;
+              foreach ($zones as $region => $list) {
+                echo '<optgroup label="' . $region . '">';
+                foreach ($list as $z) echo '<option value="' . $z . '">' . str_replace('_', ' ', $z) . '</option>';
+                echo '</optgroup>';
+              }
+            ?>
+          </select>
+          <div class="form-text">Used for all times you see here. This browser is set to <span id="profile-browser-zone"></span>.</div>
         </div>
       </div>
       <div class="modal-footer">

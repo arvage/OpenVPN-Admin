@@ -29,7 +29,7 @@ $(function () {
     return Math.round(bps) + ' bps';
   }
 
-  function fmtTime(t) { return new Date(t * 1000).toLocaleTimeString(); }
+  function fmtTime(t) { return window.vpnTime.time(t); }
 
   function el(tag, attrs, parent) {
     var n = document.createElementNS(SVG_NS, tag);

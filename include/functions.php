@@ -1,7 +1,7 @@
 <?php
 
   function getMigrationSchemas() {
-    return [ 0, 5, 10, 11, 12, 13, 14 ];
+    return [ 0, 5, 10, 11, 12, 13, 14, 15 ];
   }
 
   function updateSchema($bdd, $newKey) {
@@ -50,6 +50,29 @@
     } catch (Exception $e) {
       return 'read-only';
     }
+  }
+
+  // Saved display timezone of the logged-in admin, or null for "use the browser's"
+  function getCurrentAdminTimezone($bdd): ?string {
+    try {
+      $req = $bdd->prepare('SELECT admin_timezone FROM admin WHERE admin_id = ?');
+      $req->execute([$_SESSION['admin_id'] ?? '']);
+      return $req->fetchColumn() ?: null;
+    } catch (Exception $e) {
+      return null; // migration 15 has not run yet
+    }
+  }
+
+  // OpenVPN writes local times in the system timezone, which can differ from
+  // PHP's date.timezone setting.
+  function systemTimeToUnix(string $time): ?int {
+    static $zone = null;
+    if ($zone === null) {
+      $name = preg_replace('#^.*/zoneinfo/#', '', (string)@readlink('/etc/localtime'));
+      try { $zone = new DateTimeZone($name); } catch (Exception $e) { $zone = new DateTimeZone('UTC'); }
+    }
+    try { return $time === '' ? null : (new DateTime($time, $zone))->getTimestamp(); }
+    catch (Exception $e) { return null; }
   }
 
   function generateCsrfToken() {
@@ -131,7 +154,7 @@
         'bytes_sent'     => $tx,
         'rx_human'       => formatBytes($rx),
         'tx_human'       => formatBytes($tx),
-        'connected_since'=> htmlspecialchars(trim($parts[4] ?? '')),
+        'connected_since'=> systemTimeToUnix(trim($parts[4] ?? '')),
       ];
     }
     return $clients;

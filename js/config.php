@@ -13,4 +13,5 @@ $adminRole   = !empty($_SESSION['admin_id']) ? getCurrentAdminRole($bdd) : null;
 ?>
 window.ADMIN_ROLE   = <?= json_encode($adminRole) ?>;
 window.CURRENT_PAGE = <?= json_encode($page) ?>;
+window.ADMIN_TIMEZONE = <?= json_encode($adminRole ? getCurrentAdminTimezone($bdd) : null) ?>;
 window.CSRF_TOKEN   = <?= json_encode(generateCsrfToken()) ?>;

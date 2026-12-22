@@ -85,7 +85,7 @@
                 COUNT(*) AS sessions,
                 SUM(log_received) AS total_received,
                 SUM(log_send) AS total_sent,
-                MAX(log_start_time) AS last_connected
+                UNIX_TIMESTAMP(MAX(log_start_time)) AS last_connected
          FROM log GROUP BY user_id ORDER BY last_connected DESC
          LIMIT :offset, :limit"
       );
@@ -178,7 +178,7 @@
         exit;
       }
       try {
-        $req = $bdd->prepare('SELECT * FROM notification ORDER BY notification_created_at DESC LIMIT 50');
+        $req = $bdd->prepare('SELECT *, UNIX_TIMESTAMP(notification_created_at) AS created_unix FROM notification ORDER BY notification_created_at DESC LIMIT 50');
         $req->execute();
         $rows = $req->fetchAll(PDO::FETCH_ASSOC);
         $unread = 0;
@@ -203,7 +203,9 @@
     else if ($sel === 'my_profile') {
       $req = $bdd->prepare('SELECT admin_id, admin_mail FROM admin WHERE admin_id = ?');
       $req->execute([$_SESSION['admin_id']]);
-      echo json_encode($req->fetch(PDO::FETCH_ASSOC) ?: []);
+      $profile = $req->fetch(PDO::FETCH_ASSOC) ?: [];
+      $profile['admin_timezone'] = getCurrentAdminTimezone($bdd);
+      echo json_encode($profile);
     }
 
     exit;
@@ -391,11 +393,17 @@
     }
   }
 
-  // ---- UPDATE OWN PROFILE EMAIL ----
+  // ---- UPDATE OWN PROFILE (email, timezone) ----
   else if (isset($_POST['set_admin_profile'])) {
     $mail = filter_var(trim($_POST['admin_mail'] ?? ''), FILTER_VALIDATE_EMAIL) ?: null;
     $bdd->prepare('UPDATE admin SET admin_mail = ? WHERE admin_id = ?')
         ->execute([$mail, $_SESSION['admin_id']]);
+    if (isset($_POST['admin_timezone'])) {
+      $tz = $_POST['admin_timezone'];
+      if ($tz !== '' && !in_array($tz, timezone_identifiers_list(), true)) badRequest('Unknown timezone.');
+      $bdd->prepare('UPDATE admin SET admin_timezone = ? WHERE admin_id = ?')
+          ->execute([$tz ?: null, $_SESSION['admin_id']]);
+    }
     echo json_encode(['ok' => true]);
   }
 
