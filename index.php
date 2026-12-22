@@ -98,7 +98,7 @@
   $adminRole = $isAdmin ? getCurrentAdminRole($bdd) : null;
 
   $page = isset($_GET['page']) ? $_GET['page'] : 'dashboard';
-  $valid_pages = ['dashboard', 'users', 'logs', 'admins', 'configs', 'filename', 'certificates', 'settings', 'fail2ban'];
+  $valid_pages = ['dashboard', 'users', 'logs', 'admins', 'configs', 'filename', 'certificates', 'settings', 'fail2ban', 'history'];
   if (!in_array($page, $valid_pages)) $page = 'dashboard';
 
   $page_titles = [
@@ -111,6 +111,7 @@
     'certificates' => 'Certificates',
     'settings'     => 'Settings',
     'fail2ban'     => 'Fail2Ban',
+    'history'      => 'Traffic History',
   ];
   $topbar_title = $page_titles[$page] ?? 'Dashboard';
 ?>
@@ -202,6 +203,11 @@
         <li class="<?= $page==='dashboard'?'active':'' ?>">
           <a href="index.php?admin&page=dashboard">
             <i class="bi bi-activity"></i> Dashboard
+          </a>
+        </li>
+        <li class="<?= $page==='history'?'active':'' ?>">
+          <a href="index.php?admin&page=history">
+            <i class="bi bi-graph-up"></i> Traffic History
           </a>
         </li>
         <li class="nav-section-label">Management</li>
@@ -325,7 +331,9 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap-table@1.22.4/dist/extensions/filter-control/bootstrap-table-filter-control.min.js"></script>
 <script src="js/config.php?page=<?= urlencode($page) ?>"></script>
 <script src="js/time.js?v=<?= filemtime(__DIR__.'/js/time.js') ?>"></script>
+<script src="js/chart.js?v=<?= filemtime(__DIR__.'/js/chart.js') ?>"></script>
 <script src="js/traffic.js?v=<?= filemtime(__DIR__.'/js/traffic.js') ?>"></script>
+<script src="js/history.js?v=<?= filemtime(__DIR__.'/js/history.js') ?>"></script>
 <script src="js/grids.js?v=<?= filemtime(__DIR__.'/js/grids.js') ?>"></script>
 
 </body>

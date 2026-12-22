@@ -7,7 +7,6 @@ $(function () {
 
   var POLL_MS   = 2000;
   var WINDOW_S  = 300;
-  var SVG_NS    = 'http://www.w3.org/2000/svg';
   var M         = { top: 10, right: 12, bottom: 24, left: 74 };
   var HEIGHT    = 220;
 
@@ -22,29 +21,9 @@ $(function () {
   var host    = document.getElementById('traffic-chart');
   var $tip    = $('#traffic-tooltip');
 
-  function fmtRate(bps) {
-    if (bps >= 1e9) return (bps / 1e9).toFixed(2) + ' Gbps';
-    if (bps >= 1e6) return (bps / 1e6).toFixed(1) + ' Mbps';
-    if (bps >= 1e3) return Math.round(bps / 1e3) + ' Kbps';
-    return Math.round(bps) + ' bps';
-  }
+  var fmtRate = window.vpnChart.fmtRate, el = window.vpnChart.el, axisStep = window.vpnChart.axisStep;
 
   function fmtTime(t) { return window.vpnTime.time(t); }
-
-  function el(tag, attrs, parent) {
-    var n = document.createElementNS(SVG_NS, tag);
-    for (var k in attrs) n.setAttribute(k, attrs[k]);
-    if (parent) parent.appendChild(n);
-    return n;
-  }
-
-  // Smallest 1/2/5 step that covers the data in at most four intervals
-  function axisStep(max) {
-    var raw = Math.max(max, 1000) / 4;
-    var pow = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
-    var n = raw / pow;
-    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * pow;
-  }
 
   // ─── CHART ───
   // The plot slides continuously instead of redrawing on each poll. It is shown
@@ -228,8 +207,26 @@ $(function () {
     }).fail(function () { message('Traffic data is not available right now. Retrying.'); })
       .always(function () { setTimeout(poll, POLL_MS); });
   }
+  // Start with the last minutes from the recorder, then continue live
+  var recentUsers = {};
   message('Measuring traffic…');
-  poll();
+  $.getJSON('include/grids.php', { select: 'recent_traffic' }, function (d) {
+    var rows = d.total || [];
+    if (rows.length > 1 && d.now - rows[rows.length - 1].t < 30) {
+      samples = rows;
+      syncClock(d.now);
+      stale = true;
+      message('');
+      fillTable();
+      if (reduceMotion) frame();
+    }
+    recentUsers = d.users || {};
+    Object.keys(users).forEach(function (id) {
+      var u = users[id];
+      if (!u.prefilled) u.history = (recentUsers[id.split('|')[0]] || []).concat(u.history).slice(-30);
+      u.prefilled = true;
+    });
+  }).always(poll);
 
   // ─── PER-USER RATES ───
   // OpenVPN rewrites its status file every 10 seconds, so these move slower.
@@ -241,7 +238,8 @@ $(function () {
       var id = c.common_name + '|' + c.real_address + '|' + c.connected_since;
       var u  = users[id];
       if (!u) {
-        u = { t: updated, rx: c.bytes_received, tx: c.bytes_sent, down: null, up: null, history: [] };
+        u = { t: updated, rx: c.bytes_received, tx: c.bytes_sent, down: null, up: null,
+              history: (recentUsers[c.common_name] || []).slice(), prefilled: !!recentUsers[c.common_name] };
       } else if (updated > u.t) {
         var dt = updated - u.t;
         u.up   = Math.max(0, c.bytes_received - u.rx) * 8 / dt;

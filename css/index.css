@@ -405,7 +405,7 @@ tr.user-expired td:first-child {
 .traffic-plot { position: relative; min-height: 220px; }
 #traffic-chart { height: 220px; touch-action: pan-y; }
 #traffic-chart:focus-visible { outline: 2px solid #257de0; outline-offset: 2px; }
-#traffic-message { position: absolute; top: 90px; left: 0; right: 0; text-align: center; color: #666; font-size: 0.875em; }
+#traffic-message, .traffic-message { position: absolute; top: 90px; left: 0; right: 0; text-align: center; color: #666; font-size: 0.875em; }
 .traffic-grid { stroke: #e6e6ec; stroke-width: 1; }
 .traffic-axis { fill: #666; font-size: 11px; }
 .traffic-crosshair { stroke: #999; stroke-width: 1; }
@@ -416,13 +416,23 @@ tr.user-expired td:first-child {
 .traffic-area.series-1, .traffic-dot.series-1 { fill: #257de0; }
 .traffic-area.series-2, .traffic-dot.series-2 { fill: #f47230; }
 .traffic-dot { stroke: #fff; stroke-width: 2; }
-#traffic-tooltip {
+#traffic-tooltip, .traffic-tooltip {
   position: absolute; pointer-events: none; white-space: nowrap; background: #fff; color: #666;
   border: 1px solid #d8d8e8; border-radius: 6px; padding: 6px 10px; font-size: 0.8em;
   box-shadow: 0 2px 8px rgba(0,0,0,0.12);
 }
-#traffic-tooltip strong { color: #191919; }
+#traffic-tooltip strong, .traffic-tooltip strong { color: #191919; }
 .traffic-spark .traffic-line { stroke-width: 1.5; }
+
+/* ===== TRAFFIC HISTORY ===== */
+.history-plot { min-height: 260px; }
+#history-chart { height: 260px; cursor: pointer; }
+#history-chart:focus-visible { outline: 2px solid #257de0; outline-offset: 2px; }
+.traffic-loading { opacity: 0.5; }
+.traffic-point.series-1 { fill: #257de0; }
+.traffic-point.series-2 { fill: #f47230; }
+.history-user { width: auto; max-width: 260px; }
+.retention-days { max-width: 140px; }
 
 /* ===== DIRECTORY SIGN-IN ===== */
 .directory-form { max-width: 720px; }

@@ -1,7 +1,7 @@
 <?php
 
   function getMigrationSchemas() {
-    return [ 0, 5, 10, 11, 12, 13, 14, 15, 16 ];
+    return [ 0, 5, 10, 11, 12, 13, 14, 15, 16, 17 ];
   }
 
   function updateSchema($bdd, $newKey) {

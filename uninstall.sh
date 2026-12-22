@@ -77,6 +77,9 @@ echo -e ""
 echo -e "${Green}Stopping OpenVPN service...${NC}"
 systemctl stop   openvpn@server 2>/dev/null || true
 systemctl disable openvpn@server 2>/dev/null || true
+systemctl disable --now openvpn-admin-traffic 2>/dev/null || true
+rm -f /etc/systemd/system/openvpn-admin-traffic.service
+systemctl daemon-reload
 
 # --- MySQL / MariaDB cleanup --------------------------------------------------
 if [ -n "$mysql_user" ]; then

@@ -87,10 +87,10 @@ chmod 600 "$BACKUP"
 # --- Update web application files ---------------------------------------------
 echo -e "${Green}Updating web application files...${NC}"
 
-rm -rf "${www:?}/"{index.php,sso.php,js,css,include/html,include/connect.php,include/functions.php,include/grids.php,include/mailer.php,include/notify.php,include/directory.php,include/vpn-auth.php}
+rm -rf "${www:?}/"{index.php,sso.php,js,css,include/html,include/connect.php,include/functions.php,include/grids.php,include/mailer.php,include/notify.php,include/directory.php,include/vpn-auth.php,include/history.php,include/traffic-collector.php}
 
 cp -r "$base_path/"{index.php,sso.php,js,css} "$www/"
-cp -r "$base_path/include/"{html,connect.php,functions.php,grids.php,mailer.php,notify.php,directory.php,vpn-auth.php} "$www/include/"
+cp -r "$base_path/include/"{html,connect.php,functions.php,grids.php,mailer.php,notify.php,directory.php,vpn-auth.php,history.php,traffic-collector.php} "$www/include/"
 
 # Copy SQL migration files (used by migration.php and first-time web installer)
 if [ -d "$base_path/sql" ]; then
@@ -195,6 +195,13 @@ else
   echo -e "${Yellow}Warning: php not found in PATH. Database migrations were skipped.${NC}"
   echo -e "${Yellow}Run manually: php $base_path/migration.php $www${NC}"
 fi
+
+# --- Traffic history recorder --------------------------------------------------
+echo -e "${Green}Setting up the traffic history recorder...${NC}"
+sed "s/^User=.*/User=$user/" "$base_path/installation/openvpn-admin-traffic.service" > /etc/systemd/system/openvpn-admin-traffic.service
+systemctl daemon-reload
+systemctl enable openvpn-admin-traffic 2>/dev/null
+systemctl restart openvpn-admin-traffic || echo -e "${Yellow}Warning: could not start openvpn-admin-traffic.${NC}"
 
 # --- Ensure Apache is using the same PHP version as the CLI ------------------
 cli_php_ver=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null)

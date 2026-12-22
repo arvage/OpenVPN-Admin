@@ -16,6 +16,10 @@ window.vpnTime = (function () {
     ? new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', second: '2-digit', hourCycle: 'h12' })
     : new Intl.DateTimeFormat('sv-SE', { timeZone: zone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 
+  var short = window.ADMIN_CLOCK === '12'
+    ? new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hourCycle: 'h12' })
+    : new Intl.DateTimeFormat('sv-SE', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
   function format(seconds, withDate) {
     seconds = Number(seconds);
     if (!seconds) return '–';
@@ -26,6 +30,11 @@ window.vpnTime = (function () {
   return {
     zone: zone,
     dateTime: function (seconds) { return format(seconds, true); },
-    time: function (seconds) { return format(seconds, false); }
+    time: function (seconds) { return format(seconds, false); },
+    // Chart axis label: the time within a day, with the date for longer spans
+    axis: function (seconds, span) {
+      var d = new Date(seconds * 1000);
+      return (span >= 86400 ? date.format(d).slice(5) + ' ' : '') + short.format(d);
+    }
   };
 })();

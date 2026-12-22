@@ -1,0 +1,17 @@
+[Unit]
+Description=OpenVPN Admin traffic history
+After=mysql.service mariadb.service
+StartLimitIntervalSec=0
+
+[Service]
+User=www-data
+ExecStart=/usr/bin/php /var/www/openvpn-admin/include/traffic-collector.php
+Restart=always
+RestartSec=15
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

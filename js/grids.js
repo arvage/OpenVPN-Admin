@@ -650,6 +650,33 @@ $(function () {
   });
 
 
+  // ════════════════════ RETENTION ════════════════════
+
+  function loadRetention() {
+    $.getJSON(gridsUrl, { select: 'retention' }, function(d) {
+      $('#traffic_days').val(d.traffic_days);
+      $('#log_days').val(d.log_days).data('saved', parseInt(d.log_days));
+      $('#retention-info').text(d.oldest
+        ? 'Recorded since ' + vpnTime.dateTime(d.oldest) + ', about ' + Math.max(1, Math.round(d.rows * 110 / 1048576)) + ' MB of database space.'
+        : 'Nothing has been recorded yet.');
+    }).fail(onError);
+  }
+
+  if (currentPage === 'settings' && isSuperAdmin) loadRetention();
+
+  $('#retention-form').on('submit', function(e) {
+    e.preventDefault();
+    var days = parseInt($('#log_days').val()), saved = $('#log_days').data('saved');
+    if (days > 0 && (!saved || days < saved) &&
+        !window.confirm('Connection log entries older than ' + days + ' days will be permanently deleted within the hour. Continue?')) return;
+    var $btn = $('#retention-save-btn').prop('disabled', true);
+    $.post(gridsUrl, { save_retention: 1, traffic_days: $('#traffic_days').val(), log_days: $('#log_days').val() }, function() {
+      toast('Retention saved.', 'success');
+      loadRetention();
+    }, 'json').fail(onError).always(function() { $btn.prop('disabled', false); });
+  });
+
+
   // ════════════════════ DIRECTORY SIGN-IN ════════════════════
 
   var authFields = ['ad_hosts', 'ad_domain', 'ad_base_dn', 'ad_group_dn', 'entra_tenant_id', 'entra_client_id', 'public_url'];

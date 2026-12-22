@@ -1,5 +1,16 @@
 # OpenVPN-Admin Version History
 
+## 1.3.0
+
+### New Features
+- **Traffic History page**: total and per-user speed for any past period, from 1 hour to 30 days at a time, with the VPN sessions and failed sign-ins of that period, and CSV export. Click the chart to zoom in
+- **Background recorder**: the `openvpn-admin-traffic` service records traffic every 10 seconds, whether or not anyone has the dashboard open
+- **Failed sign-ins** are recorded with username, address and reason
+- **Retention** under Settings → History: traffic and failed sign-ins (default 30 days) and the connection log (default forever)
+- The live chart shows the last 5 minutes right after the page loads
+
+---
+
 ## 1.2.2
 
 - **12-hour or 24-hour clock per admin**: choose the time format under Profile, next to the timezone

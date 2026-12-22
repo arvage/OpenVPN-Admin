@@ -10,6 +10,7 @@ ini_set('display_errors', '0');
 require __DIR__ . '/connect.php';
 require __DIR__ . '/functions.php';
 require __DIR__ . '/directory.php';
+if (is_readable(__DIR__ . '/history.php')) require __DIR__ . '/history.php';
 
 const SSO_TIMEOUT        = 180;
 const SSO_MAX_PENDING    = 25;
@@ -23,14 +24,26 @@ function setReason(string $msg): void {
   if ($file) @file_put_contents($file, preg_replace('/[^\x20-\x7e]/', ' ', $msg));
 }
 
+function clientIp(): string {
+  return getenv('untrusted_ip') ?: getenv('untrusted_ip6') ?: getenv('trusted_ip') ?: getenv('trusted_ip6') ?: '';
+}
+
+// Shown on the Traffic History page
+function recordFailure(string $why): void {
+  global $bdd, $username;
+  if (function_exists('logAuthFailure')) logAuthFailure($bdd, $username, clientIp(), $why);
+}
+
 function reject(string $log, ?string $reason = null): void {
   global $username;
+  recordFailure($reason ?? ucfirst($log));
   if ($reason) setReason($reason);
   echo "$username: $log\n";
   exit(1);
 }
 
 function finish(bool $ok, ?string $reason = null): void {
+  if (!$ok) recordFailure($reason ?? 'Sign-in failed.');
   $file = getenv('auth_control_file');
   // OpenVPN removes the file when the client goes away. Do not recreate it.
   clearstatcache();
@@ -78,6 +91,7 @@ if ($mode === 'sso-worker') {
       if (!file_exists((string)getenv('auth_control_file'))) {
         $bdd->prepare("UPDATE auth_request SET status = 'denied', reason = 'The VPN client disconnected.' WHERE request_hash = ? AND status = 'pending'")
             ->execute([$hash]);
+        recordFailure('The VPN client disconnected before the browser sign-in was finished.');
         exit(0);
       }
       sleep(1);
@@ -109,9 +123,9 @@ $source = resolveAuthSource($user, $username, $settings);
 
 if ($source === 'local') {
   if (passEqual($password, $user['user_pass'])) { echo "$username: authentication ok.\n"; exit(0); }
-  reject('authentication failed.');
+  reject('wrong password.');
 }
-if ($source === null) reject('bad account.');
+if ($source === null) reject('unknown user.');
 if (!getenv('auth_control_file')) reject('directory sign-in needs OpenVPN 2.6 or later on the server.');
 
 if ($source === 'ad') startWorker(['ad-worker']);
@@ -122,7 +136,7 @@ if (in_array('webauth', $methods, true))      { $method = 'webauth'; $prefix = '
 else if (in_array('openurl', $methods, true)) { $method = 'openurl'; $prefix = 'OPEN_URL:'; }
 else reject('client does not support browser sign-in.', 'This VPN client does not support browser sign-in. Please update it.');
 
-$ip  = getenv('untrusted_ip') ?: getenv('untrusted_ip6') ?: getenv('trusted_ip') ?: getenv('trusted_ip6') ?: '';
+$ip  = clientIp();
 $now = time();
 $bdd->prepare('DELETE FROM auth_request WHERE expires_at < ?')->execute([$now - 86400]);
 $req = $bdd->prepare("SELECT COUNT(*) AS total, COALESCE(SUM(client_ip = ?), 0) AS same_ip FROM auth_request WHERE status = 'pending' AND expires_at >= ?");

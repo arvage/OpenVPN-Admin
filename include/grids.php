@@ -145,6 +145,75 @@
       echo json_encode(getTunnelCounters() ?? ['error' => 'No VPN tunnel interface found. Is OpenVPN running?']);
     }
 
+    else if (in_array($sel, ['recent_traffic', 'history', 'history_csv'], true)) {
+      require_once(dirname(__FILE__) . '/history.php');
+      $now = time();
+
+      if ($sel === 'recent_traffic') {
+        $req = $bdd->prepare('SELECT user_id, ts, down_bytes * 8 / seconds AS down, up_bytes * 8 / seconds AS up FROM traffic_sample WHERE ts >= ? ORDER BY ts');
+        $req->execute([$now - 310]);
+        $total = []; $users = [];
+        foreach ($req->fetchAll(PDO::FETCH_ASSOC) as $r) {
+          if ($r['user_id'] === '') $total[] = ['t' => (int)$r['ts'], 'down' => (float)$r['down'], 'up' => (float)$r['up']];
+          else $users[$r['user_id']][] = (float)$r['down'] + (float)$r['up'];
+        }
+        echo json_encode(['now' => microtime(true), 'total' => $total, 'users' => (object)$users]);
+        exit;
+      }
+
+      $range = in_array((int)($_GET['range'] ?? 0), [3600, 21600, 86400, 604800, 2592000], true) ? (int)$_GET['range'] : 3600;
+      $to    = isset($_GET['end']) ? max($range, min($now, (int)$_GET['end'])) : $now;
+      $from  = $to - $range;
+      $user  = is_string($_GET['user'] ?? null) ? $_GET['user'] : '';
+      $out   = ['now' => $now, 'from' => $from, 'to' => $to] + readTraffic($bdd, $from, $to, $user);
+
+      if ($sel === 'history_csv') {
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="vpn-traffic-' . gmdate('Ymd-Hi', $from) . '-' . gmdate('Ymd-Hi', $to) . '-utc.csv"');
+        echo "time_utc,download_bits_per_second,upload_bits_per_second\r\n";
+        foreach ($out['points'] as $p) echo gmdate('Y-m-d\TH:i:s\Z', $p['t']) . ",{$p['down']},{$p['up']}\r\n";
+        exit;
+      }
+
+      $req = $bdd->prepare("SELECT DISTINCT user_id FROM traffic_history WHERE ts >= ? AND ts < ? AND user_id <> '' ORDER BY user_id");
+      $req->execute([$from - HISTORY_SECONDS, $to]);
+      $out['users'] = $req->fetchAll(PDO::FETCH_COLUMN);
+      $out['last_sample'] = $bdd->query('SELECT MAX(ts) FROM traffic_sample')->fetchColumn();
+      $out['last_sample'] = $out['last_sample'] === null ? null : (int)$out['last_sample'];
+
+      $online = [];
+      foreach (parseOpenVPNStatus() as $c) $online[$c['real_address']] = true;
+      $req = $bdd->prepare('SELECT user_id, log_trusted_ip, log_trusted_port, log_remote_ip, UNIX_TIMESTAMP(log_start_time) AS start, UNIX_TIMESTAMP(log_end_time) AS end, log_received, log_send
+        FROM log WHERE log_start_time < FROM_UNIXTIME(?) AND (log_end_time IS NULL OR log_end_time >= FROM_UNIXTIME(?)) AND (? = \'\' OR user_id = ?)
+        ORDER BY log_start_time DESC LIMIT 500');
+      $req->execute([$to, $from, $user, $user]);
+      $out['sessions'] = [];
+      foreach ($req->fetchAll(PDO::FETCH_ASSOC) as $s) {
+        $is_online = $s['end'] === null && isset($online[$s['log_trusted_ip'] . ':' . $s['log_trusted_port']]);
+        // An unfinished entry that is not online lost its end time. Only show it where it began.
+        if ($s['end'] === null && !$is_online && $s['start'] < $from) continue;
+        $out['sessions'][] = [
+          'user_id' => $s['user_id'], 'log_trusted_ip' => $s['log_trusted_ip'], 'log_remote_ip' => $s['log_remote_ip'],
+          'start' => (int)$s['start'], 'end' => $s['end'] === null ? null : (int)$s['end'], 'online' => $is_online,
+          'down' => formatBytes((int)$s['log_send']), 'up' => formatBytes((int)$s['log_received']),
+        ];
+      }
+
+      $req = $bdd->prepare("SELECT ts, username, client_ip, reason FROM auth_failure WHERE ts >= ? AND ts < ? AND (? = '' OR username = ?) ORDER BY ts DESC LIMIT 200");
+      $req->execute([$from, $to, $user, $user]);
+      $out['failures'] = $req->fetchAll(PDO::FETCH_ASSOC);
+      echo json_encode($out);
+    }
+
+    else if ($sel === 'retention') {
+      requireSuperAdmin($bdd);
+      require_once(dirname(__FILE__) . '/history.php');
+      $s = getHistorySettings($bdd);
+      $s['oldest'] = $bdd->query("SELECT MIN(ts) FROM traffic_history WHERE user_id = ''")->fetchColumn();
+      $s['rows']   = (int)$bdd->query('SELECT (SELECT COUNT(*) FROM traffic_sample) + (SELECT COUNT(*) FROM traffic_history)')->fetchColumn();
+      echo json_encode($s);
+    }
+
     else if ($sel === 'auth') {
       requireSuperAdmin($bdd);
       $s = getAuthSettings($bdd);
@@ -472,6 +541,17 @@
 
     $req = $bdd->prepare("UPDATE smtp_settings SET $fields WHERE id=?");
     $req->execute($vals);
+    echo json_encode(['ok' => true]);
+  }
+
+  // ---- SAVE RETENTION ----
+  else if (isset($_POST['save_retention'])) {
+    requireSuperAdmin($bdd);
+    $traffic = filter_var($_POST['traffic_days'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 730]]);
+    $log     = filter_var($_POST['log_days'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 3650]]);
+    if ($traffic === false) badRequest('Traffic history must be kept between 1 and 730 days.');
+    if ($log === false) badRequest('The connection log must be kept between 0 (forever) and 3650 days.');
+    $bdd->prepare('UPDATE history_settings SET traffic_days = ?, log_days = ? WHERE id = 1')->execute([$traffic, $log]);
     echo json_encode(['ok' => true]);
   }
 

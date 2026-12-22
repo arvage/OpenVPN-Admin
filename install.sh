@@ -459,6 +459,13 @@ echo -e "${Green}Starting OpenVPN...${NC}"
 systemctl enable openvpn@server
 systemctl start  openvpn@server
 
+# --- Traffic history recorder --------------------------------------------------
+echo -e "${Green}Setting up the traffic history recorder...${NC}"
+sed "s/^User=.*/User=$user/" "$base_path/installation/openvpn-admin-traffic.service" > /etc/systemd/system/openvpn-admin-traffic.service
+systemctl daemon-reload
+systemctl enable openvpn-admin-traffic 2>/dev/null
+systemctl restart openvpn-admin-traffic || echo -e "${Yellow}Warning: could not start openvpn-admin-traffic.${NC}"
+
 # ─── Fail2Ban ─────────────────────────────────────────────────────────────────
 echo -e "${Green}Configuring Fail2Ban...${NC}"
 

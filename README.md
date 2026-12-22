@@ -78,6 +78,9 @@ After logging in at `http://<your-server-ip>/`, the sidebar gives access to:
 ### Dashboard
 Live table of currently connected VPN clients — username, real IP address, bytes received/sent, and connection time. Refreshes every 10 seconds automatically. Stats cards at the top show total users, online now, disabled accounts, and log entries.
 
+### Traffic History
+Speed over time for all users or one user, with the VPN sessions and failed sign-ins of the same period. Recorded every 10 seconds by the `openvpn-admin-traffic` service. 10-second detail is kept for 2 days and 5-minute averages for the time set under **Settings → History** (default 30 days).
+
 ### Users
 Full user management: add users with optional email, reset passwords, set start/end dates, enable or disable accounts. Rows with expired end dates are highlighted. Super-admins receive an in-app notification whenever a user is added, edited, or deleted.
 

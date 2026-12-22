@@ -108,6 +108,67 @@ function getHistory($cfg_file, $accordion_id, $open_first = false) {
     <p class="text-muted small">Times are shown in <span class="tz-name"></span>. Change this under Profile.</p>
   </div>
 
+  <!-- ═══════════════ TRAFFIC HISTORY ═══════════════ -->
+  <div id="page-history" class="tab-pane-page <?= $page==='history'?'active':'' ?>">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <div class="btn-group btn-group-sm" role="group" aria-label="Period">
+        <button type="button" class="btn btn-outline-secondary history-range active" data-range="3600">1 hour</button>
+        <button type="button" class="btn btn-outline-secondary history-range" data-range="21600">6 hours</button>
+        <button type="button" class="btn btn-outline-secondary history-range" data-range="86400">24 hours</button>
+        <button type="button" class="btn btn-outline-secondary history-range" data-range="604800">7 days</button>
+        <button type="button" class="btn btn-outline-secondary history-range" data-range="2592000">30 days</button>
+      </div>
+      <div class="btn-group btn-group-sm" role="group" aria-label="Move in time">
+        <button type="button" class="btn btn-outline-secondary" id="history-prev" title="Earlier" aria-label="Earlier"><i class="bi bi-chevron-left"></i></button>
+        <button type="button" class="btn btn-outline-secondary" id="history-next" title="Later" aria-label="Later"><i class="bi bi-chevron-right"></i></button>
+        <button type="button" class="btn btn-outline-secondary" id="history-now">Now</button>
+      </div>
+      <select id="history-user" class="form-select form-select-sm history-user" aria-label="User"><option value="">All users</option></select>
+      <a id="history-csv" class="btn btn-sm btn-outline-secondary ms-auto" href="#"><i class="bi bi-download me-1"></i>CSV</a>
+    </div>
+    <div id="history-stalled" class="alert alert-warning small d-none">
+      Traffic is not being recorded right now. Check that OpenVPN is running, then the recorder:
+      <code>systemctl status openvpn-admin-traffic</code>
+    </div>
+
+    <div class="traffic-card mb-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h6 class="mb-0 fw-semibold" id="history-period">Loading…</h6>
+        <div class="traffic-legend">
+          <span><span class="traffic-key series-1"></span>Download</span>
+          <span><span class="traffic-key series-2"></span>Upload</span>
+        </div>
+      </div>
+      <div class="traffic-plot history-plot">
+        <div id="history-chart" tabindex="0" role="img" aria-label="Download and upload speed over the chosen period. Use the arrow keys to read values and Enter to zoom in."></div>
+        <div id="history-message" class="traffic-message d-none"></div>
+        <div id="history-tooltip" class="traffic-tooltip d-none">
+          <div id="history-tip-time"></div>
+          <div><span class="traffic-key series-1"></span><strong id="history-tip-down"></strong> Download</div>
+          <div><span class="traffic-key series-2"></span><strong id="history-tip-up"></strong> Upload</div>
+        </div>
+      </div>
+      <div class="small text-muted mt-2"><span id="history-bucket"></span> Click a point to zoom in. Gaps mean nothing was connected or recorded.</div>
+    </div>
+
+    <h6 class="fw-semibold">Failed sign-ins</h6>
+    <div class="table-responsive mb-4">
+      <table class="table table-sm table-hover">
+        <thead class="table-dark"><tr><th>Time</th><th>Username</th><th>From</th><th>Reason</th></tr></thead>
+        <tbody id="history-failures"></tbody>
+      </table>
+    </div>
+
+    <h6 class="fw-semibold">VPN sessions</h6>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover">
+        <thead class="table-dark"><tr><th>User</th><th>From</th><th>VPN address</th><th>Connected</th><th>Disconnected</th><th>Duration</th><th>Download</th><th>Upload</th></tr></thead>
+        <tbody id="history-sessions"></tbody>
+      </table>
+    </div>
+    <p class="text-muted small">Times are shown in <span class="tz-name"></span>. Change this under Profile.</p>
+  </div>
+
   <!-- ═══════════════ USERS ═══════════════ -->
   <div id="page-users" class="tab-pane-page <?= $page==='users'?'active':'' ?>">
     <div class="d-flex justify-content-between align-items-center mb-3">
@@ -237,9 +298,29 @@ function getHistory($cfg_file, $accordion_id, $open_first = false) {
       <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-notifications"><i class="bi bi-bell me-1"></i>Notifications</a></li>
       <?php if($adminRole === 'super-admin'): ?>
       <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-directory"><i class="bi bi-building-lock me-1"></i>Directory sign-in</a></li>
+      <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-retention"><i class="bi bi-clock-history me-1"></i>History</a></li>
       <?php endif; ?>
     </ul>
     <div class="tab-content" id="settings-tab-content">
+
+      <?php if($adminRole === 'super-admin'): ?>
+      <!-- Retention Tab -->
+      <div class="tab-pane fade" id="tab-retention">
+        <form id="retention-form" class="directory-form">
+          <div class="mb-3">
+            <label class="form-label" for="traffic_days">Keep traffic history and failed sign-ins for (days)</label>
+            <input type="number" class="form-control retention-days" id="traffic_days" min="1" max="730" required/>
+            <div class="form-text">10-second detail is kept for 2 days, then 5-minute averages. <span id="retention-info"></span></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="log_days">Keep the connection log for (days)</label>
+            <input type="number" class="form-control retention-days" id="log_days" min="0" max="3650" required/>
+            <div class="form-text">0 keeps it forever. This also affects the totals on the Logs page.</div>
+          </div>
+          <button type="submit" class="btn btn-primary" id="retention-save-btn"><i class="bi bi-floppy me-1"></i>Save</button>
+        </form>
+      </div>
+      <?php endif; ?>
 
       <?php if($adminRole === 'super-admin'): ?>
       <!-- Directory Tab -->
