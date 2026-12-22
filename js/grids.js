@@ -925,18 +925,19 @@ $(function () {
     $.getJSON(gridsUrl, { select: 'my_profile' }, function(d) {
       $('#profile-mail').val(d.admin_mail || '');
       $('#profile-timezone').val(d.admin_timezone || '');
+      $('#profile-clock').val(d.admin_clock || '24');
       $('#profile-browser-zone').text(Intl.DateTimeFormat().resolvedOptions().timeZone);
     });
   });
 
   $('#profile-save').on('click', function() {
     var mail = $('#profile-mail').val().trim();
-    $.post(gridsUrl, { set_admin_profile: 1, admin_mail: mail, admin_timezone: $('#profile-timezone').val() }, function(r) {
+    $.post(gridsUrl, { set_admin_profile: 1, admin_mail: mail, admin_timezone: $('#profile-timezone').val(), admin_clock: $('#profile-clock').val() }, function(r) {
       if (r.ok) {
         bootstrap.Modal.getInstance('#modal-profile-edit').hide();
         toast('Profile updated.', 'success');
-        // Times all over the page depend on the timezone
-        if (($('#profile-timezone').val() || null) !== window.ADMIN_TIMEZONE) window.location.reload();
+        // Times all over the page depend on these two
+        if (($('#profile-timezone').val() || null) !== window.ADMIN_TIMEZONE || $('#profile-clock').val() !== window.ADMIN_CLOCK) window.location.reload();
       } else {
         toast('Failed to update profile.', 'danger');
       }

@@ -1,7 +1,7 @@
 <?php
 
   function getMigrationSchemas() {
-    return [ 0, 5, 10, 11, 12, 13, 14, 15 ];
+    return [ 0, 5, 10, 11, 12, 13, 14, 15, 16 ];
   }
 
   function updateSchema($bdd, $newKey) {
@@ -52,15 +52,15 @@
     }
   }
 
-  // Saved display timezone of the logged-in admin, or null for "use the browser's"
-  function getCurrentAdminTimezone($bdd): ?string {
+  // How the logged-in admin wants times shown. A null timezone means "use the browser's".
+  function getCurrentAdminTimeSettings($bdd): array {
+    $row = [];
     try {
-      $req = $bdd->prepare('SELECT admin_timezone FROM admin WHERE admin_id = ?');
+      $req = $bdd->prepare('SELECT * FROM admin WHERE admin_id = ?');
       $req->execute([$_SESSION['admin_id'] ?? '']);
-      return $req->fetchColumn() ?: null;
-    } catch (Exception $e) {
-      return null; // migration 15 has not run yet
-    }
+      $row = $req->fetch(PDO::FETCH_ASSOC) ?: [];
+    } catch (Exception $e) {}
+    return ['timezone' => ($row['admin_timezone'] ?? null) ?: null, 'clock' => $row['admin_clock'] ?? '24'];
   }
 
   // OpenVPN writes local times in the system timezone, which can differ from

@@ -795,6 +795,13 @@ sudo chmod 440 /etc/sudoers.d/openvpn-admin-fail2ban</pre>
           </select>
           <div class="form-text">Used for all times you see here. This browser is set to <span id="profile-browser-zone"></span>.</div>
         </div>
+        <div class="mb-3">
+          <label class="form-label" for="profile-clock">Time format</label>
+          <select id="profile-clock" class="form-select">
+            <option value="24">24-hour (21:42:52)</option>
+            <option value="12">12-hour (9:42:52 PM)</option>
+          </select>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>

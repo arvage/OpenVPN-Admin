@@ -204,7 +204,9 @@
       $req = $bdd->prepare('SELECT admin_id, admin_mail FROM admin WHERE admin_id = ?');
       $req->execute([$_SESSION['admin_id']]);
       $profile = $req->fetch(PDO::FETCH_ASSOC) ?: [];
-      $profile['admin_timezone'] = getCurrentAdminTimezone($bdd);
+      $time = getCurrentAdminTimeSettings($bdd);
+      $profile['admin_timezone'] = $time['timezone'];
+      $profile['admin_clock']    = $time['clock'];
       echo json_encode($profile);
     }
 
@@ -393,7 +395,7 @@
     }
   }
 
-  // ---- UPDATE OWN PROFILE (email, timezone) ----
+  // ---- UPDATE OWN PROFILE (email, time display) ----
   else if (isset($_POST['set_admin_profile'])) {
     $mail = filter_var(trim($_POST['admin_mail'] ?? ''), FILTER_VALIDATE_EMAIL) ?: null;
     $bdd->prepare('UPDATE admin SET admin_mail = ? WHERE admin_id = ?')
@@ -403,6 +405,11 @@
       if ($tz !== '' && !in_array($tz, timezone_identifiers_list(), true)) badRequest('Unknown timezone.');
       $bdd->prepare('UPDATE admin SET admin_timezone = ? WHERE admin_id = ?')
           ->execute([$tz ?: null, $_SESSION['admin_id']]);
+    }
+    if (isset($_POST['admin_clock'])) {
+      if (!in_array($_POST['admin_clock'], ['12', '24'], true)) badRequest('Unknown time format.');
+      $bdd->prepare('UPDATE admin SET admin_clock = ? WHERE admin_id = ?')
+          ->execute([$_POST['admin_clock'], $_SESSION['admin_id']]);
     }
     echo json_encode(['ok' => true]);
   }

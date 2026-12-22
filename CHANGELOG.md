@@ -1,5 +1,11 @@
 # OpenVPN-Admin Version History
 
+## 1.2.2
+
+- **12-hour or 24-hour clock per admin**: choose the time format under Profile, next to the timezone
+
+---
+
 ## 1.2.1
 
 - **Timezone per admin**: under Profile, each admin can choose the timezone for logs, connections, notifications, config history and the traffic chart. The default follows the browser. Before, most times were in the server's timezone and config history in PHP's

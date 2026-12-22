@@ -15,7 +15,7 @@ A web-based administration panel for OpenVPN servers — manage users, certifica
 | **In-app Notifications** | Super-admins receive a bell notification whenever a user is added, edited, or deleted |
 | **Connection Logs** | Aggregated session history with data transferred per user |
 | **Role-based Admin Access** | `super-admin` (full control) and `read-only` roles for web panel admins |
-| **Admin Profile** | Any admin can set their own email address and timezone via the Profile button in the topbar |
+| **Admin Profile** | Any admin can set their own email address, timezone and time format via the Profile button in the topbar |
 | **Email Notifications** | SMTP configuration with optional alerts on user connect, disconnect, or account expiry |
 | **Client Configs** | Edit the shared `.ovpn` template in-browser, with version history |
 | **Modern UI** | Bootstrap 5 interface with dark sidebar, stats cards, and responsive layout |
@@ -114,7 +114,7 @@ Each row has three action buttons:
 - 🗑 **Delete** — remove the admin account (hidden for your own row)
 
 ### Profile
-Any logged-in admin can set their own email address and timezone using the **Profile** button in the topbar. Super-admins can also edit any other admin's email directly from the Admins grid.
+Any logged-in admin can set their own email address, timezone and time format using the **Profile** button in the topbar. Super-admins can also edit any other admin's email directly from the Admins grid.
 
 ### Configs
 Edit the raw OpenVPN client configuration template directly in the browser (Editor tab). Changes are saved with a version history so you can review or restore previous configs.
